@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل الدخول - نظام الحضور والانصراف</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body class="auth-page">
+  <div class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand-header">
+        <div class="brand-badge">نظام الحضور بالوجه</div>
+        <h1 id="factoryTitle">مصنع الشنط</h1>
+        <p class="subtitle">تسجيل دخول الإدارة وجهاز الحضور</p>
+      </div>
+
+      <div id="alertBox" class="alert hidden" role="alert"></div>
+
+      <form id="loginForm" class="stack-form">
+        <div class="field">
+          <label for="username">اسم المستخدم</label>
+          <input
+            type="text"
+            id="username"
+            name="username"
+            placeholder="مثال: admin"
+            autocomplete="username"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="password">كلمة المرور</label>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            placeholder="أدخل كلمة المرور"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+
+        <button type="submit" id="loginBtn" class="btn btn-primary btn-block">
+          تسجيل الدخول
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        <a href="kiosk.html" class="link-muted">فتح شاشة الجهاز (Kiosk) مباشرة</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var SESSION_KEY = 'alhana_session';
+      var alertBox = document.getElementById('alertBox');
+      var loginForm = document.getElementById('loginForm');
+      var loginBtn = document.getElementById('loginBtn');
+      var factoryTitle = document.getElementById('factoryTitle');
+
+      function showAlert(msg, type) {
+        alertBox.textContent = msg;
+        alertBox.className = 'alert alert-' + (type || 'error');
+      }
+
+      function hideAlert() {
+        alertBox.className = 'alert hidden';
+        alertBox.textContent = '';
+      }
+
+      function getApiUrl() {
+        var cfg = window.ALHANA_CONFIG || {};
+        return String(cfg.apiUrl || '').trim();
+      }
+
+      function apiCall(action, token, payload) {
+        var url = getApiUrl();
+        if (!url || url === 'PUT_SCRIPT_URL_HERE') {
+          return Promise.reject(new Error('برجاء وضع رابط Web App في ملف config.js أولاً'));
+        }
+
+        var bodyObj = {
+          action: action,
+          token: token || '',
+          payload: payload || {}
+        };
+
+        return fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8'
+          },
+          body: JSON.stringify(bodyObj)
+        })
+          .then(function (res) {
+            if (!res.ok) {
+              throw new Error('فشل الاتصال بالسيرفر (رمز ' + res.status + ')');
+            }
+            return res.json();
+          })
+          .catch(function () {
+            var qs =
+              '?action=' + encodeURIComponent(action) +
+              '&token=' + encodeURIComponent(token || '') +
+              '&payload=' + encodeURIComponent(JSON.stringify(payload || {}));
+            return fetch(url + qs, { method: 'GET' }).then(function (res2) {
+              if (!res2.ok) {
+                throw new Error('تعذر الوصول للسيرفر، تأكد من الإنترنت ورابط السكريبت');
+              }
+              return res2.json();
+            });
+          })
+          .then(function (json) {
+            if (!json || json.ok !== true) {
+              throw new Error((json && json.error) || 'حدث خطأ غير متوقع');
+            }
+            return json.data;
+          });
+      }
+
+      function checkExistingSession() {
+        var raw = localStorage.getItem(SESSION_KEY);
+        if (!raw) return;
+
+        try {
+          var saved = JSON.parse(raw);
+          if (!saved || !saved.token) return;
+
+          if (saved.settings && saved.settings.factoryName) {
+            factoryTitle.textContent = saved.settings.factoryName;
+          }
+
+          apiCall('session', saved.token, {})
+            .then(function (data) {
+              localStorage.setItem(
+                SESSION_KEY,
+                JSON.stringify({
+                  token: saved.token,
+                  user: data.user || saved.user,
+                  settings: data.settings || saved.settings || {}
+                })
+              );
+              window.location.replace('admin.html');
+            })
+            .catch(function () {
+              // الجلسة منتهية أو غير صالحة، نبقى في صفحة الدخول
+            });
+        } catch (e) {
+          localStorage.removeItem(SESSION_KEY);
+        }
+      }
+
+      loginForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        hideAlert();
+
+        var username = document.getElementById('username').value.trim();
+        var password = document.getElementById('password').value;
+
+        if (!username || !password) {
+          showAlert('برجاء إدخال اسم المستخدم وكلمة المرور', 'error');
+          return;
+        }
+
+        loginBtn.disabled = true;
+        loginBtn.textContent = 'جاري تسجيل الدخول...';
+
+        apiCall('login', '', { username: username, password: password })
+          .then(function (data) {
+            localStorage.setItem(
+              SESSION_KEY,
+              JSON.stringify({
+                token: data.token,
+                user: data.user,
+                settings: data.settings || {}
+              })
+            );
+            showAlert('تم تسجيل الدخول بنجاح، جاري تحويلك للوحة الإدارة...', 'success');
+            window.location.replace('admin.html');
+          })
+          .catch(function (err) {
+            showAlert(err.message || 'اسم المستخدم أو كلمة المرور غير صحيحة', 'error');
+            loginBtn.disabled = false;
+            loginBtn.textContent = 'تسجيل الدخول';
+          });
+      });
+
+      checkExistingSession();
+    })();
+  </script>
+</body>
+</html>
