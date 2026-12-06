@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>جهاز الحضور والانصراف - Kiosk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="app.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+</head>
+<body class="kiosk-page">
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="dot-live" id="statusDot"></span>
+      <div>
+        <h1 id="kioskFactoryName">مصنع الشنط</h1>
+        <small id="kioskStatusText">جاري تجهيز الكاميرا ونماذج التعرف على الوجه...</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="clock-pill" id="liveClock">--:--:--</span>
+      <a href="admin.html" class="btn btn-outline btn-sm">لوحة الإدارة</a>
+    </div>
+  </header>
+
+  <main class="kiosk-container">
+    <div id="kioskAlert" class="alert hidden" role="alert"></div>
+
+    <section class="kiosk-main-grid">
+      <!-- عمود الكاميرا والأزرار -->
+      <div class="card kiosk-camera-card">
+        <div class="mode-switcher">
+          <button type="button" id="btnModeIn" class="btn btn-mode btn-mode-in active">
+            تسجيل حضور
+          </button>
+          <button type="button" id="btnModeOut" class="btn btn-mode btn-mode-out">
+            تسجيل انصراف
+          </button>
+        </div>
+
+        <div class="camera-stage" id="cameraStage">
+          <video id="videoEl" autoplay muted playsinline></video>
+          <canvas id="overlayCanvas" class="camera-overlay"></canvas>
+
+          <div class="camera-hint-bar" id="cameraHint">
+            الوضع الحالي: <strong>تسجيل حضور</strong> — بصّ للكاميرا بوضوح
+          </div>
+
+          <!-- شاشة النتيجة بعد التعرف والتسجيل -->
+          <div id="resultOverlay" class="result-overlay hidden">
+            <div class="result-box" id="resultBox">
+              <div class="result-icon" id="resultIcon">✓</div>
+              <div class="result-title" id="resultTitle">تم تسجيل الحضور</div>
+              <div class="result-employee" id="resultEmployee">--</div>
+              <div class="result-meta" id="resultMeta">--</div>
+              <div class="result-sub" id="resultSub">هيرجع لوضع الانتظار خلال ثوانٍ...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="camera-footer-info">
+          <span id="employeesCountBadge">الموظفون المسجلون: 0</span>
+          <span id="scanStateBadge">الحالة: جاري التحميل</span>
+        </div>
+      </div>
+
+      <!-- عمود آخر حركات اليوم -->
+      <div class="card kiosk-log-card">
+        <div class="card-header-row">
+          <h2>آخر حركات اليوم</h2>
+          <button type="button" id="btnRefreshToday" class="btn btn-ghost btn-sm">تحديث</button>
+        </div>
+        <div class="today-date-label" id="todayDateLabel">--</div>
+        <div id="todayLogsList" class="today-logs-list">
+          <div class="empty-state">جاري تحميل حركات اليوم...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var SESSION_KEY = 'alhana_session';
+      var MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
+      var MATCH_THRESHOLD = 0.5;
+      var SCAN_INTERVAL_MS = 500;
+      var RESULT_DURATION_MS = 4000;
+
+      var mode = 'in'; // 'in' أو 'out'
+      var isBusy = false;
+      var isShowingResult = false;
+      var modelsReady = false;
+      var cameraReady = false;
+      var employeesWithFaces = [];
+      var resultTimer = null;
+      var scanTimer = null;
+
+      var videoEl = document.getElementById('videoEl');
+      var overlayCanvas = document.getElementById('overlayCanvas');
+      var btnModeIn = document.getElementById('btnModeIn');
+      var btnModeOut = document.getElementById('btnModeOut');
+      var cameraHint = document.getElementById('cameraHint');
+      var resultOverlay = document.getElementById('resultOverlay');
+      var resultBox = document.getElementById('resultBox');
+      var resultIcon = document.getElementById('resultIcon');
+      var resultTitle = document.getElementById('resultTitle');
+      var resultEmployee = document.getElementById('resultEmployee');
+      var resultMeta = document.getElementById('resultMeta');
+      var resultSub = document.getElementById('resultSub');
+      var kioskAlert = document.getElementById('kioskAlert');
+      var kioskFactoryName = document.getElementById('kioskFactoryName');
+      var kioskStatusText = document.getElementById('kioskStatusText');
+      var statusDot = document.getElementById('statusDot');
+      var liveClock = document.getElementById('liveClock');
+      var employeesCountBadge = document.getElementById('employeesCountBadge');
+      var scanStateBadge = document.getElementById('scanStateBadge');
+      var todayDateLabel = document.getElementById('todayDateLabel');
+      var todayLogsList = document.getElementById('todayLogsList');
+      var btnRefreshToday = document.getElementById('btnRefreshToday');
+
+      function getSavedSession() {
+        try {
+          var raw = localStorage.getItem(SESSION_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function getToken() {
+        var s = getSavedSession();
+        return s && s.token ? s.token : '';
+      }
+
+      function getApiUrl() {
+        var cfg = window.ALHANA_CONFIG || {};
+        return String(cfg.apiUrl || '').trim();
+      }
+
+      function showKioskAlert(msg) {
+        kioskAlert.textContent = msg;
+        kioskAlert.className = 'alert alert-error';
+      }
+
+      function hideKioskAlert() {
+        kioskAlert.className = 'alert hidden';
+        kioskAlert.textContent = '';
+      }
+
+      function updateClock() {
+        var now = new Date();
+        liveClock.textContent = now.toLocaleTimeString('ar-EG', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+      }
+
+      function getCairoDateKey() {
+        var parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Africa/Cairo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).formatToParts(new Date());
+
+        var y = '2026', m = '01', d = '01';
+        for (var i = 0; i < parts.length; i++) {
+          if (parts[i].type === 'year') y = parts[i].value;
+          if (parts[i].type === 'month') m = parts[i].value;
+          if (parts[i].type === 'day') d = parts[i].value;
+        }
+        return y + '-' + m + '-' + d;
+      }
+
+      function apiCall(action, payload) {
+        var url = getApiUrl();
+        if (!url || url === 'PUT_SCRIPT_URL_HERE') {
+          return Promise.reject(new Error('برجاء ضبط رابط Web App في config.js'));
+        }
+
+        var token = getToken();
+        var body = {
+          action: action,
+          token: token,
+          payload: payload || {}
+        };
+
+        return fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(body)
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('خطأ في الاتصال بالسيرفر');
+            return res.json();
+          })
+          .catch(function () {
+            var qs =
+              '?action=' + encodeURIComponent(action) +
+              '&token=' + encodeURIComponent(token) +
+              '&payload=' + encodeURIComponent(JSON.stringify(payload || {}));
+            return fetch(url + qs, { method: 'GET' }).then(function (res2) {
+              if (!res2.ok) throw new Error('تعذر الاتصال بالسيرفر');
+              return res2.json();
+            });
+          })
+          .then(function (json) {
+            if (!json || json.ok !== true) {
+              throw new Error((json && json.error) || 'حدث خطأ من السيرفر');
+            }
+            return json.data;
+          });
+      }
+
+      function setMode(newMode) {
+        mode = newMode === 'out' ? 'out' : 'in';
+        if (mode === 'in') {
+          btnModeIn.classList.add('active');
+          btnModeOut.classList.remove('active');
+          cameraHint.innerHTML = 'الوضع الحالي: <strong>تسجيل حضور</strong> — بصّ للكاميرا بوضوح';
+        } else {
+          btnModeOut.classList.add('active');
+          btnModeIn.classList.remove('active');
+          cameraHint.innerHTML = 'الوضع الحالي: <strong>تسجيل انصراف</strong> — بصّ للكاميرا بوضوح';
+        }
+      }
+
+      function euclideanDistance(a, b) {
+        if (!a || !b || a.length !== b.length) return Infinity;
+        var sum = 0;
+        for (var i = 0; i < a.length; i++) {
+          var diff = Number(a[i]) - Number(b[i]);
+          sum += diff * diff;
+        }
+        return Math.sqrt(sum);
+      }
+
+      function findBestMatch(descriptor) {
+        var bestEmp = null;
+        var bestDist = Infinity;
+
+        for (var i = 0; i < employeesWithFaces.length; i++) {
+          var emp = employeesWithFaces[i];
+          var d = euclideanDistance(descriptor, emp.descriptor);
+          if (d < bestDist) {
+            bestDist = d;
+            bestEmp = emp;
+          }
+        }
+
+        if (bestEmp && bestDist <= MATCH_THRESHOLD) {
+          return {
+            employee: bestEmp,
+            distance: bestDist,
+            confidence: Math.max(0, Math.min(100, Math.round((1 - bestDist / MATCH_THRESHOLD) * 100)))
+          };
+        }
+        return null;
+      }
+
+      function showResultScreen(opts) {
+        isShowingResult = true;
+        clearCanvas();
+
+        resultBox.className = 'result-box result-' + (opts.variant || 'success');
+        resultIcon.textContent = opts.icon || '✓';
+        resultTitle.textContent = opts.title || 'تم التسجيل';
+        resultEmployee.textContent = opts.employeeName || '';
+        resultMeta.textContent = opts.meta || '';
+        resultSub.textContent = opts.sub || 'يرجع لوضع الانتظار خلال 4 ثواني...';
+        resultOverlay.classList.remove('hidden');
+
+        if (resultTimer) clearTimeout(resultTimer);
+        resultTimer = setTimeout(function () {
+          resultOverlay.classList.add('hidden');
+          isShowingResult = false;
+          isBusy = false;
+          scanStateBadge.textContent = 'الحالة: جاهز للمسح';
+        }, RESULT_DURATION_MS);
+      }
+
+      function clearCanvas() {
+        var ctx = overlayCanvas.getContext('2d');
+        ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+      }
+
+      function drawDetections(detections) {
+        var w = videoEl.videoWidth || overlayCanvas.width;
+        var h = videoEl.videoHeight || overlayCanvas.height;
+        if (!w || !h) return;
+
+        if (overlayCanvas.width !== w || overlayCanvas.height !== h) {
+          overlayCanvas.width = w;
+          overlayCanvas.height = h;
+        }
+
+        var ctx = overlayCanvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+
+        for (var i = 0; i < detections.length; i++) {
+          var box = detections[i].detection.box;
+          ctx.save();
+          // عكس الأفقي ليتطابق مع مرآة الفيديو
+          ctx.translate(w, 0);
+          ctx.scale(-1, 1);
+          ctx.strokeStyle = detections.length > 1 ? '#e11d48' : '#16a34a';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(box.x, box.y, box.width, box.height);
+          ctx.restore();
+        }
+      }
+
+      function loadModelsAndCamera() {
+        kioskStatusText.textContent = 'جاري تحميل نماذج التعرف على الوجه...';
+        statusDot.className = 'dot-live dot-warn';
+
+        Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ])
+          .then(function () {
+            modelsReady = true;
+            kioskStatusText.textContent = 'جاري تشغيل الكاميرا الأمامية...';
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+              throw new Error('المتصفح لا يدعم تشغيل الكاميرا');
+            }
+
+            return navigator.mediaDevices.getUserMedia({
+              video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+              audio: false
+            });
+          })
+          .then(function (stream) {
+            videoEl.srcObject = stream;
+            return new Promise(function (resolve) {
+              videoEl.onloadedmetadata = function () {
+                videoEl.play();
+                resolve();
+              };
+            });
+          })
+          .then(function () {
+            cameraReady = true;
+            statusDot.className = 'dot-live dot-ok';
+            kioskStatusText.textContent = 'النظام جاهز — يتم المسح تلقائياً كل نصف ثانية';
+            scanStateBadge.textContent = 'الحالة: جاهز للمسح';
+            startScanLoop();
+          })
+          .catch(function (err) {
+            statusDot.className = 'dot-live dot-err';
+            kioskStatusText.textContent = 'تعذر تشغيل الكاميرا أو النماذج';
+            showKioskAlert(err.message || 'تأكد من السماح للكاميرا بالعمل في المتصفح');
+          });
+      }
+
+      function loadEmployeesFaces() {
+        apiCall('employees.list', { withDescriptors: true, onlyActive: true })
+          .then(function (data) {
+            var list = (data && data.employees) || [];
+            var validFaces = [];
+            for (var i = 0; i < list.length; i++) {
+              var emp = list[i];
+              if (emp.active && Array.isArray(emp.descriptor) && emp.descriptor.length === 128) {
+                validFaces.push(emp);
+              }
+            }
+            employeesWithFaces = validFaces;
+            employeesCountBadge.textContent = 'الموظفون المسجلون ببصمة وجه: ' + employeesWithFaces.length;
+            if (employeesWithFaces.length === 0) {
+              showKioskAlert('لا يوجد موظفون مسجلون ببصمة وجه بعد، أضف الموظفين من لوحة الإدارة');
+            } else {
+              hideKioskAlert();
+            }
+          })
+          .catch(function (err) {
+            showKioskAlert(err.message || 'تعذر تحميل بيانات الموظفين من السيرفر');
+          });
+      }
+
+      function loadTodayAttendance() {
+        var todayKey = getCairoDateKey();
+        todayDateLabel.textContent = 'تاريخ اليوم: ' + todayKey;
+
+        apiCall('attendance.list', { from: todayKey, to: todayKey, limit: 30 })
+          .then(function (data) {
+            var records = (data && data.records) || [];
+            renderTodayLogs(records);
+          })
+          .catch(function () {
+            todayLogsList.innerHTML = '<div class="empty-state">تعذر تحميل سجل اليوم</div>';
+          });
+      }
+
+      function renderTodayLogs(records) {
+        if (!records || records.length === 0) {
+          todayLogsList.innerHTML = '<div class="empty-state">لا توجد حركات مسجلة اليوم حتى الآن</div>';
+          return;
+        }
+
+        var html = '';
+        for (var i = 0; i < records.length; i++) {
+          var r = records[i];
+          var isIn = String(r.type).toLowerCase() === 'in';
+          var badgeClass = isIn ? 'badge-in' : 'badge-out';
+          var typeLabel = isIn ? 'حضور' : 'انصراف';
+          var extraHours = (!isIn && r.hours !== null && r.hours !== undefined && r.hours !== '')
+            ? ' • ' + r.hours + ' س'
+            : '';
+
+          html +=
+            '<div class="log-item">' +
+              '<div class="log-main">' +
+                '<span class="log-name">' + escapeHtml(r.employeeName || '') + '</span>' +
+                '<span class="log-code">#' + escapeHtml(r.code || '') + '</span>' +
+              '</div>' +
+              '<div class="log-side">' +
+                '<span class="badge ' + badgeClass + '">' + typeLabel + '</span>' +
+                '<span class="log-time">' + escapeHtml(r.timeText || '') + extraHours + '</span>' +
+              '</div>' +
+            '</div>';
+        }
+        todayLogsList.innerHTML = html;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function scanOnce() {
+        if (!modelsReady || !cameraReady || isBusy || isShowingResult) return;
+        if (videoEl.readyState < 2 || videoEl.videoWidth === 0) return;
+        if (employeesWithFaces.length === 0) return;
+
+        isBusy = true;
+        scanStateBadge.textContent = 'الحالة: جاري فحص الوجه...';
+
+        var detectorOptions = new faceapi.TinyFaceDetectorOptions({
+          inputSize: 320,
+          scoreThreshold: 0.5
+        });
+
+        faceapi
+          .detectAllFaces(videoEl, detectorOptions)
+          .withFaceLandmarks(true)
+          .withFaceDescriptors()
+          .then(function (detections) {
+            if (!detections || detections.length === 0) {
+              clearCanvas();
+              isBusy = false;
+              scanStateBadge.textContent = 'الحالة: في انتظار شخص أمام الكاميرا';
+              return;
+            }
+
+            drawDetections(detections);
+
+            // لو في أكتر من وش في الصورة ارفض واطلب شخص واحد
+            if (detections.length > 1) {
+              scanStateBadge.textContent = 'الحالة: أكتر من شخص في الصورة';
+              showResultScreen({
+                variant: 'warn',
+                icon: '!',
+                title: 'يظهر أكثر من وجه في الكاميرا',
+                employeeName: 'برجاء وقوف شخص واحد فقط',
+                meta: 'عدد الوجوه المكتشفة: ' + detections.length,
+                sub: 'سيعود الجهاز للمسح تلقائياً...'
+              });
+              return;
+            }
+
+            var match = findBestMatch(detections[0].descriptor);
+            if (!match) {
+              isBusy = false;
+              scanStateBadge.textContent = 'الحالة: وجه غير معروف، حاول مرة أخرى';
+              return;
+            }
+
+            // تم التعرف على الموظف -> إرسال طلب punch للسيرفر
+            scanStateBadge.textContent = 'الحالة: جاري تسجيل الحركة...';
+            return apiCall('punch', {
+              employeeId: match.employee.id,
+              type: mode,
+              confidence: match.confidence
+            }).then(function (punchData) {
+              loadTodayAttendance();
+
+              if (punchData && punchData.duplicate) {
+                showResultScreen({
+                  variant: 'warn',
+                  icon: 'i',
+                  title: 'تم تسجيل الحضور مسبقاً',
+                  employeeName: punchData.employeeName + ' (#' + punchData.code + ')',
+                  meta: 'وقت الحضور المسجل: ' + (punchData.timeText || '--:--'),
+                  sub: 'لم يتم تسجيل حضور مكرر'
+                });
+                return;
+              }
+
+              var isOut = (punchData && punchData.type) === 'out';
+              var actionTitle = isOut ? 'تم تسجيل الانصراف' : 'تم تسجيل الحضور';
+              var metaText = 'وقت السيرفر: ' + ((punchData && punchData.timeText) || '--:--');
+              if (isOut && punchData.hours !== undefined && punchData.hours !== null) {
+                metaText += ' • ساعات الشيفت: ' + punchData.hours;
+              }
+              if (punchData && punchData.note) {
+                metaText += ' • ' + punchData.note;
+              }
+
+              showResultScreen({
+                variant: 'success',
+                icon: '✓',
+                title: actionTitle,
+                employeeName: (punchData && punchData.employeeName) || match.employee.name,
+                meta: metaText,
+                sub: 'تم الحفظ في قاعدة البيانات'
+              });
+            });
+          })
+          .catch(function (err) {
+            isBusy = false;
+            scanStateBadge.textContent = 'الحالة: جاهز للمسح';
+            showResultScreen({
+              variant: 'error',
+              icon: '✕',
+              title: 'تعذر إتمام التسجيل',
+              employeeName: matchSafeName(),
+              meta: err.message || 'حدث خطأ أثناء الاتصال بالسيرفر',
+              sub: 'حاول مرة أخرى بعد قليل'
+            });
+          });
+      }
+
+      function matchSafeName() {
+        return '';
+      }
+
+      function startScanLoop() {
+        if (scanTimer) clearInterval(scanTimer);
+        scanTimer = setInterval(scanOnce, SCAN_INTERVAL_MS);
+      }
+
+      btnModeIn.addEventListener('click', function () {
+        setMode('in');
+      });
+
+      btnModeOut.addEventListener('click', function () {
+        setMode('out');
+      });
+
+      btnRefreshToday.addEventListener('click', function () {
+        loadTodayAttendance();
+      });
+
+      // تهيئة الصفحة
+      var savedSession = getSavedSession();
+      if (savedSession && savedSession.settings && savedSession.settings.factoryName) {
+        kioskFactoryName.textContent = savedSession.settings.factoryName;
+      }
+
+      updateClock();
+      setInterval(updateClock, 1000);
+      loadEmployeesFaces();
+      loadTodayAttendance();
+      loadModelsAndCamera();
+    })();
+  </script>
+</body>
+</html>
