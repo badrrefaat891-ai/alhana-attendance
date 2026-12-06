@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة الإدارة - نظام الحضور والانصراف</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="app.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+</head>
+<body class="admin-page">
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div>
+        <h1 id="adminFactoryName">مصنع الشنط</h1>
+        <small id="adminUserLabel">لوحة الإدارة</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <a href="kiosk.html" class="btn btn-outline btn-sm">فتح شاشة الجهاز</a>
+      <button type="button" id="logoutBtn" class="btn btn-danger btn-sm">تسجيل الخروج</button>
+    </div>
+  </header>
+
+  <main class="admin-container">
+    <div id="globalAlert" class="alert hidden" role="alert"></div>
+
+    <!-- التبويبات الرئيسية -->
+    <nav class="tabs-bar" aria-label="أقسام لوحة الإدارة">
+      <button type="button" class="tab-btn active" data-tab="employees">الموظفون</button>
+      <button type="button" class="tab-btn" data-tab="attendance">سجل الحضور</button>
+      <button type="button" class="tab-btn" data-tab="summary">الحسابات</button>
+      <button type="button" class="tab-btn" data-tab="settings">الإعدادات</button>
+    </nav>
+
+    <!-- 1) تبويب الموظفين -->
+    <section id="tab-employees" class="tab-panel active">
+      <div class="admin-grid-2">
+        <!-- نموذج إضافة / تعديل موظف -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2 id="empFormTitle">إضافة موظف جديد</h2>
+            <button type="button" id="btnResetEmpForm" class="btn btn-ghost btn-sm">تفريغ النموذج</button>
+          </div>
+
+          <form id="employeeForm" class="stack-form">
+            <input type="hidden" id="empId" value="" />
+
+            <div class="field-row-2">
+              <div class="field">
+                <label for="empName">اسم الموظف *</label>
+                <input type="text" id="empName" placeholder="الاسم الثلاثي" required />
+              </div>
+              <div class="field">
+                <label for="empPhone">رقم الموبايل</label>
+                <input type="tel" id="empPhone" placeholder="01xxxxxxxxx" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="empDailyWage">اليومية (بالعملة المحددة)</label>
+              <input type="number" id="empDailyWage" min="0" step="0.5" value="0" required />
+            </div>
+
+            <!-- التقاط صورة الوجه من الكاميرا أو من ملف -->
+            <div class="face-capture-box">
+              <div class="face-capture-header">
+                <label>بصمة الوجه والصورة المصغرة</label>
+                <span id="faceModelStatus" class="muted-small">جاري تحميل نماذج الوجه...</span>
+              </div>
+
+              <div class="face-tools-row">
+                <button type="button" id="btnStartCaptureCam" class="btn btn-outline btn-sm">تشغيل الكاميرا</button>
+                <button type="button" id="btnSnapPhoto" class="btn btn-secondary btn-sm" disabled>التقاط صورة</button>
+                <button type="button" id="btnStopCaptureCam" class="btn btn-ghost btn-sm" disabled>إيقاف الكاميرا</button>
+                <label class="btn btn-outline btn-sm file-upload-btn">
+                  اختيار صورة من الجهاز
+                  <input type="file" id="empPhotoFile" accept="image/*" hidden />
+                </label>
+              </div>
+
+              <div class="capture-preview-area">
+                <video id="captureVideo" class="capture-video hidden" autoplay muted playsinline></video>
+                <img id="empThumbPreview" class="thumb-preview hidden" alt="معاينة صورة الموظف" />
+                <div id="empThumbPlaceholder" class="thumb-placeholder">لا توجد صورة محددة حالياً</div>
+              </div>
+
+              <div id="descriptorStatus" class="descriptor-status">بصمة الوجه: لم يتم استخراجها بعد</div>
+            </div>
+
+            <button type="submit" id="btnSaveEmployee" class="btn btn-primary btn-block">
+              حفظ بيانات الموظف
+            </button>
+          </form>
+        </div>
+
+        <!-- جدول الموظفين -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>قائمة الموظفين</h2>
+            <button type="button" id="btnReloadEmployees" class="btn btn-ghost btn-sm">تحديث</button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>الصورة</th>
+                  <th>الكود</th>
+                  <th>الاسم</th>
+                  <th>الموبايل</th>
+                  <th>اليومية</th>
+                  <th>الوجه</th>
+                  <th>الحالة</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="employeesTableBody">
+                <tr><td colspan="8" class="empty-cell">جاري تحميل الموظفين...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2) تبويب سجل الحضور -->
+    <section id="tab-attendance" class="tab-panel">
+      <div class="card">
+        <div class="card-header-row">
+          <h2>سجل الحضور والانصراف</h2>
+        </div>
+
+        <form id="attFilterForm" class="filters-bar">
+          <div class="field">
+            <label for="attFrom">من تاريخ</label>
+            <input type="date" id="attFrom" />
+          </div>
+          <div class="field">
+            <label for="attTo">إلى تاريخ</label>
+            <input type="date" id="attTo" />
+          </div>
+          <div class="field">
+            <label for="attEmployeeFilter">الموظف</label>
+            <select id="attEmployeeFilter">
+              <option value="">كل الموظفين</option>
+            </select>
+          </div>
+          <div class="field filter-actions">
+            <button type="submit" class="btn btn-primary btn-sm">عرض السجل</button>
+          </div>
+        </form>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>التاريخ</th>
+                <th>الوقت</th>
+                <th>الكود</th>
+                <th>الاسم</th>
+                <th>النوع</th>
+                <th>الساعات</th>
+                <th>الدقة</th>
+                <th>ملاحظات</th>
+              </tr>
+            </thead>
+            <tbody id="attendanceTableBody">
+              <tr><td colspan="8" class="empty-cell">اختر الفترة واضغط عرض السجل</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3) تبويب الحسابات -->
+    <section id="tab-summary" class="tab-panel">
+      <div class="card">
+        <div class="card-header-row">
+          <h2>ملخص الساعات والأيام والمستحقات</h2>
+        </div>
+
+        <form id="summaryFilterForm" class="filters-bar">
+          <div class="field">
+            <label for="sumFrom">من تاريخ</label>
+            <input type="date" id="sumFrom" />
+          </div>
+          <div class="field">
+            <label for="sumTo">إلى تاريخ</label>
+            <input type="date" id="sumTo" />
+          </div>
+          <div class="field filter-actions">
+            <button type="submit" class="btn btn-primary btn-sm">حساب المستحقات</button>
+          </div>
+        </form>
+
+        <div id="summaryTotalsCards" class="stats-grid"></div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>الكود</th>
+                <th>الاسم</th>
+                <th>اليومية</th>
+                <th>إجمالي الساعات</th>
+                <th>الشيفتات</th>
+                <th>الأيام الكاملة</th>
+                <th>ساعات متبقية</th>
+                <th>ساعات جارية</th>
+                <th>المستحق</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTableBody">
+              <tr><td colspan="9" class="empty-cell">جاري تحميل الحسابات...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4) تبويب الإعدادات -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="admin-grid-2">
+        <div class="card">
+          <h2>إعدادات المصنع والعمل</h2>
+          <form id="settingsForm" class="stack-form">
+            <div class="field">
+              <label for="setFactoryName">اسم المصنع</label>
+              <input type="text" id="setFactoryName" required />
+            </div>
+            <div class="field">
+              <label for="setWorkHours">عدد ساعات يوم العمل الكامل</label>
+              <input type="number" id="setWorkHours" min="1" max="24" step="0.5" required />
+            </div>
+            <div class="field">
+              <label for="setCurrency">العملة</label>
+              <input type="text" id="setCurrency" placeholder="ج.م" required />
+            </div>
+            <button type="submit" id="btnSaveSettings" class="btn btn-primary">حفظ الإعدادات</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>تغيير كلمة المرور</h2>
+          <form id="passwordForm" class="stack-form">
+            <div class="field">
+              <label for="oldPassword">كلمة المرور الحالية</label>
+              <input type="password" id="oldPassword" required />
+            </div>
+            <div class="field">
+              <label for="newPassword">كلمة المرور الجديدة</label>
+              <input type="password" id="newPassword" minlength="4" required />
+            </div>
+            <div class="field">
+              <label for="confirmPassword">تأكيد كلمة المرور الجديدة</label>
+              <input type="password" id="confirmPassword" minlength="4" required />
+            </div>
+            <button type="submit" id="btnChangePassword" class="btn btn-secondary">تغيير كلمة المرور</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var SESSION_KEY = 'alhana_session';
+      var MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
+
+      var sessionData = null;
+      var employeesCache = [];
+      var currentDescriptor = null;
+      var currentThumbDataUrl = '';
+      var faceModelsLoaded = false;
+      var captureStream = null;
+
+      var globalAlert = document.getElementById('globalAlert');
+      var adminFactoryName = document.getElementById('adminFactoryName');
+      var adminUserLabel = document.getElementById('adminUserLabel');
+
+      function showAlert(msg, type) {
+        globalAlert.textContent = msg;
+        globalAlert.className = 'alert alert-' + (type || 'info');
+      }
+
+      function hideAlert() {
+        globalAlert.className = 'alert hidden';
+        globalAlert.textContent = '';
+      }
+
+      function getApiUrl() {
+        var cfg = window.ALHANA_CONFIG || {};
+        return String(cfg.apiUrl || '').trim();
+      }
+
+      function getToken() {
+        return sessionData && sessionData.token ? sessionData.token : '';
+      }
+
+      function getCurrency() {
+        return (sessionData && sessionData.settings && sessionData.settings.currency) || 'ج.م';
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function getCairoDateKey() {
+        var parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Africa/Cairo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).formatToParts(new Date());
+
+        var y = '2026', m = '01', d = '01';
+        for (var i = 0; i < parts.length; i++) {
+          if (parts[i].type === 'year') y = parts[i].value;
+          if (parts[i].type === 'month') m = parts[i].value;
+          if (parts[i].type === 'day') d = parts[i].value;
+        }
+        return y + '-' + m + '-' + d;
+      }
+
+      function apiCall(action, payload) {
+        var url = getApiUrl();
+        if (!url || url === 'PUT_SCRIPT_URL_HERE') {
+          return Promise.reject(new Error('برجاء وضع رابط Web App في ملف config.js'));
+        }
+
+        var token = getToken();
+        var body = {
+          action: action,
+          token: token,
+          payload: payload || {}
+        };
+
+        return fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(body)
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('خطأ في الاتصال بالسيرفر');
+            return res.json();
+          })
+          .catch(function () {
+            var qs =
+              '?action=' + encodeURIComponent(action) +
+              '&token=' + encodeURIComponent(token) +
+              '&payload=' + encodeURIComponent(JSON.stringify(payload || {}));
+            return fetch(url + qs, { method: 'GET' }).then(function (res2) {
+              if (!res2.ok) throw new Error('تعذر الاتصال بالسيرفر');
+              return res2.json();
+            });
+          })
+          .then(function (json) {
+            if (!json || json.ok !== true) {
+              var errMsg = (json && json.error) || 'حدث خطأ في السيرفر';
+              if (errMsg.indexOf('الجلسة') !== -1 || errMsg.indexOf('مصرح') !== -1) {
+                localStorage.removeItem(SESSION_KEY);
+                window.location.replace('index.html');
+              }
+              throw new Error(errMsg);
+            }
+            return json.data;
+          });
+      }
+
+      // التحقق من الجلسة عند الفتح
+      function initAuth() {
+        try {
+          var raw = localStorage.getItem(SESSION_KEY);
+          sessionData = raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          sessionData = null;
+        }
+
+        if (!sessionData || !sessionData.token) {
+          window.location.replace('index.html');
+          return;
+        }
+
+        applySettingsToUI(sessionData.settings || {});
+        if (sessionData.user && sessionData.user.name) {
+          adminUserLabel.textContent = 'مرحباً، ' + sessionData.user.name;
+        }
+
+        apiCall('session', {})
+          .then(function (data) {
+            sessionData.user = data.user || sessionData.user;
+            sessionData.settings = data.settings || sessionData.settings || {};
+            localStorage.setItem(SESSION_KEY, JSON.stringify(sessionData));
+            applySettingsToUI(sessionData.settings);
+            if (sessionData.user && sessionData.user.name) {
+              adminUserLabel.textContent = 'مرحباً، ' + sessionData.user.name;
+            }
+          })
+          .catch(function (err) {
+            showAlert(err.message, 'error');
+          });
+      }
+
+      function applySettingsToUI(settings) {
+        if (settings.factoryName) {
+          adminFactoryName.textContent = settings.factoryName;
+          document.getElementById('setFactoryName').value = settings.factoryName;
+        }
+        if (settings.workHoursPerDay !== undefined) {
+          document.getElementById('setWorkHours').value = settings.workHoursPerDay;
+        }
+        if (settings.currency) {
+          document.getElementById('setCurrency').value = settings.currency;
+        }
+      }
+
+      // التبويبات
+      var tabButtons = document.querySelectorAll('.tab-btn');
+      var tabPanels = document.querySelectorAll('.tab-panel');
+      for (var t = 0; t < tabButtons.length; t++) {
+        tabButtons[t].addEventListener('click', function () {
+          var targetTab = this.getAttribute('data-tab');
+          for (var i = 0; i < tabButtons.length; i++) {
+            tabButtons[i].classList.toggle('active', tabButtons[i] === this);
+          }
+          for (var j = 0; j < tabPanels.length; j++) {
+            tabPanels[j].classList.toggle('active', tabPanels[j].id === 'tab-' + targetTab);
+          }
+          if (targetTab === 'attendance') {
+            loadAttendanceList();
+          } else if (targetTab === 'summary') {
+            loadSummaryList();
+          }
+        });
+      }
+
+      // تسجيل الخروج
+      document.getElementById('logoutBtn').addEventListener('click', function () {
+        apiCall('logout', {}).finally(function () {
+          localStorage.removeItem(SESSION_KEY);
+          window.location.replace('index.html');
+        });
+      });
+
+      // ======================================================================
+      // قسم الموظفين والتقاط الوجه
+      // ======================================================================
+      var faceModelStatus = document.getElementById('faceModelStatus');
+      var descriptorStatus = document.getElementById('descriptorStatus');
+      var captureVideo = document.getElementById('captureVideo');
+      var empThumbPreview = document.getElementById('empThumbPreview');
+      var empThumbPlaceholder = document.getElementById('empThumbPlaceholder');
+      var btnStartCaptureCam = document.getElementById('btnStartCaptureCam');
+      var btnSnapPhoto = document.getElementById('btnSnapPhoto');
+      var btnStopCaptureCam = document.getElementById('btnStopCaptureCam');
+      var empPhotoFile = document.getElementById('empPhotoFile');
+
+      function loadFaceModelsIfNeeded() {
+        if (faceModelsLoaded) return Promise.resolve();
+        faceModelStatus.textContent = 'جاري تحميل النماذج...';
+        return Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]).then(function () {
+          faceModelsLoaded = true;
+          faceModelStatus.textContent = 'نماذج التعرف على الوجه جاهزة';
+        });
+      }
+
+      function extractFaceFromSource(sourceEl) {
+        return loadFaceModelsIfNeeded().then(function () {
+          var opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+          return faceapi
+            .detectAllFaces(sourceEl, opts)
+            .withFaceLandmarks(true)
+            .withFaceDescriptors()
+            .then(function (detections) {
+              if (!detections || detections.length === 0) {
+                throw new Error('لم يتم اكتشاف وجه واضح في الصورة، حاول إضاءة أفضل ومواجهة الكاميرا');
+              }
+              if (detections.length > 1) {
+                throw new Error('يظهر أكثر من وجه في الصورة، برجاء وجود شخص واحد فقط');
+              }
+
+              // عمل صورة مصغرة (thumb) كـ data URL
+              var c = document.createElement('canvas');
+              c.width = 160;
+              c.height = 120;
+              var ctx = c.getContext('2d');
+              ctx.drawImage(sourceEl, 0, 0, c.width, c.height);
+              var thumbUrl = c.toDataURL('image/jpeg', 0.75);
+
+              var descArray = Array.prototype.slice.call(detections[0].descriptor).map(function (n) {
+                return Number(n.toFixed(6));
+              });
+
+              currentDescriptor = descArray;
+              currentThumbDataUrl = thumbUrl;
+
+              empThumbPreview.src = thumbUrl;
+              empThumbPreview.classList.remove('hidden');
+              empThumbPlaceholder.classList.add('hidden');
+              descriptorStatus.textContent = 'تم استخراج بصمة الوجه بنجاح (128 رقم)';
+              descriptorStatus.className = 'descriptor-status descriptor-ok';
+            });
+        });
+      }
+
+      btnStartCaptureCam.addEventListener('click', function () {
+        hideAlert();
+        loadFaceModelsIfNeeded()
+          .then(function () {
+            return navigator.mediaDevices.getUserMedia({
+              video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+              audio: false
+            });
+          })
+          .then(function (stream) {
+            captureStream = stream;
+            captureVideo.srcObject = stream;
+            captureVideo.classList.remove('hidden');
+            empThumbPreview.classList.add('hidden');
+            empThumbPlaceholder.classList.add('hidden');
+            btnSnapPhoto.disabled = false;
+            btnStopCaptureCam.disabled = false;
+            btnStartCaptureCam.disabled = true;
+          })
+          .catch(function (err) {
+            showAlert(err.message || 'تعذر تشغيل الكاميرا', 'error');
+          });
+      });
+
+      btnSnapPhoto.addEventListener('click', function () {
+        if (!captureStream || captureVideo.readyState < 2) return;
+        btnSnapPhoto.disabled = true;
+        descriptorStatus.textContent = 'جاري تحليل الوجه...';
+        extractFaceFromSource(captureVideo)
+          .then(function () {
+            stopCaptureCamera();
+          })
+          .catch(function (err) {
+            descriptorStatus.textContent = 'بصمة الوجه: ' + err.message;
+            descriptorStatus.className = 'descriptor-status descriptor-err';
+            btnSnapPhoto.disabled = false;
+          });
+      });
+
+      btnStopCaptureCam.addEventListener('click', function () {
+        stopCaptureCamera();
+      });
+
+      function stopCaptureCamera() {
+        if (captureStream) {
+          var tracks = captureStream.getTracks();
+          for (var i = 0; i < tracks.length; i++) {
+            tracks[i].stop();
+          }
+          captureStream = null;
+        }
+        captureVideo.srcObject = null;
+        captureVideo.classList.add('hidden');
+        btnSnapPhoto.disabled = true;
+        btnStopCaptureCam.disabled = true;
+        btnStartCaptureCam.disabled = false;
+        if (!currentThumbDataUrl) {
+          empThumbPlaceholder.classList.remove('hidden');
+        } else {
+          empThumbPreview.classList.remove('hidden');
+        }
+      }
+
+      empPhotoFile.addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        stopCaptureCamera();
+        hideAlert();
+        descriptorStatus.textContent = 'جاري فحص الصورة المختارة...';
+
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          var img = new Image();
+          img.onload = function () {
+            extractFaceFromSource(img).catch(function (err) {
+              descriptorStatus.textContent = 'بصمة الوجه: ' + err.message;
+              descriptorStatus.className = 'descriptor-status descriptor-err';
+            });
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      function resetEmployeeForm() {
+        stopCaptureCamera();
+        document.getElementById('empId').value = '';
+        document.getElementById('empName').value = '';
+        document.getElementById('empPhone').value = '';
+        document.getElementById('empDailyWage').value = '0';
+        document.getElementById('empFormTitle').textContent = 'إضافة موظف جديد';
+        currentDescriptor = null;
+        currentThumbDataUrl = '';
+        empThumbPreview.src = '';
+        empThumbPreview.classList.add('hidden');
+        empThumbPlaceholder.classList.remove('hidden');
+        descriptorStatus.textContent = 'بصمة الوجه: لم يتم استخراجها بعد';
+        descriptorStatus.className = 'descriptor-status';
+      }
+
+      document.getElementById('btnResetEmpForm').addEventListener('click', resetEmployeeForm);
+
+      document.getElementById('employeeForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        hideAlert();
+
+        var id = document.getElementById('empId').value.trim();
+        var name = document.getElementById('empName').value.trim();
+        var phone = document.getElementById('empPhone').value.trim();
+        var dailyWage = Number(document.getElementById('empDailyWage').value) || 0;
+
+        if (!name) {
+          showAlert('برجاء إدخال اسم الموظف', 'error');
+          return;
+        }
+
+        var payload = {
+          id: id || undefined,
+          name: name,
+          phone: phone,
+          dailyWage: dailyWage
+        };
+
+        if (currentDescriptor) {
+          payload.descriptor = currentDescriptor;
+        }
+        if (currentThumbDataUrl) {
+          payload.thumb = currentThumbDataUrl;
+        }
+
+        var btnSave = document.getElementById('btnSaveEmployee');
+        btnSave.disabled = true;
+        btnSave.textContent = 'جاري الحفظ...';
+
+        apiCall('employees.save', payload)
+          .then(function () {
+            showAlert('تم حفظ بيانات الموظف بنجاح', 'success');
+            resetEmployeeForm();
+            loadEmployees();
+          })
+          .catch(function (err) {
+            showAlert(err.message || 'تعذر حفظ بيانات الموظف', 'error');
+          })
+          .finally(function () {
+            btnSave.disabled = false;
+            btnSave.textContent = 'حفظ بيانات الموظف';
+          });
+      });
+
+      function loadEmployees() {
+        var tbody = document.getElementById('employeesTableBody');
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">جاري تحميل الموظفين...</td></tr>';
+
+        apiCall('employees.list', { withDescriptors: true, onlyActive: false })
+          .then(function (data) {
+            employeesCache = (data && data.employees) || [];
+            renderEmployeesTable(employeesCache);
+            populateEmployeeFilterSelect(employeesCache);
+          })
+          .catch(function (err) {
+            tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">' + escapeHtml(err.message) + '</td></tr>';
+          });
+      }
+
+      function renderEmployeesTable(list) {
+        var tbody = document.getElementById('employeesTableBody');
+        if (!list || list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">لا يوجد موظفون مسجلون بعد</td></tr>';
+          return;
+        }
+
+        var curr = getCurrency();
+        var html = '';
+        for (var i = 0; i < list.length; i++) {
+          var emp = list[i];
+          var thumbHtml = emp.thumb
+            ? '<img src="' + emp.thumb + '" class="table-avatar" alt="' + escapeHtml(emp.name) + '" />'
+            : '<span class="avatar-fallback">' + escapeHtml(emp.name.slice(0, 1) || '?') + '</span>';
+
+          var faceBadge = emp.hasFace
+            ? '<span class="badge badge-ok">مسجل</span>'
+            : '<span class="badge badge-muted">بدون</span>';
+
+          var statusBadge = emp.active
+            ? '<span class="badge badge-in">نشط</span>'
+            : '<span class="badge badge-out">موقوف</span>';
+
+          var toggleLabel = emp.active ? 'إيقاف' : 'تفعيل';
+          var nextActive = emp.active ? 'false' : 'true';
+
+          html +=
+            '<tr>' +
+              '<td>' + thumbHtml + '</td>' +
+              '<td><strong>' + escapeHtml(emp.code) + '</strong></td>' +
+              '<td>' + escapeHtml(emp.name) + '</td>' +
+              '<td>' + escapeHtml(emp.phone || '-') + '</td>' +
+              '<td>' + emp.dailyWage + ' ' + escapeHtml(curr) + '</td>' +
+              '<td>' + faceBadge + '</td>' +
+              '<td>' + statusBadge + '</td>' +
+              '<td class="actions-cell">' +
+                '<button type="button" class="btn btn-ghost btn-xs" data-edit-id="' + escapeHtml(emp.id) + '">تعديل</button>' +
+                '<button type="button" class="btn btn-outline btn-xs" data-toggle-id="' + escapeHtml(emp.id) + '" data-next-active="' + nextActive + '">' + toggleLabel + '</button>' +
+              '</td>' +
+            '</tr>';
+        }
+        tbody.innerHTML = html;
+
+        // ربط أزرار التعديل والتفعيل/الإيقاف
+        var editBtns = tbody.querySelectorAll('[data-edit-id]');
+        for (var e = 0; e < editBtns.length; e++) {
+          editBtns[e].addEventListener('click', function () {
+            var eid = this.getAttribute('data-edit-id');
+            startEditEmployee(eid);
+          });
+        }
+
+        var toggleBtns = tbody.querySelectorAll('[data-toggle-id]');
+        for (var k = 0; k < toggleBtns.length; k++) {
+          toggleBtns[k].addEventListener('click', function () {
+            var tid = this.getAttribute('data-toggle-id');
+            var act = this.getAttribute('data-next-active') === 'true';
+            apiCall('employees.setActive', { id: tid, active: act })
+              .then(function () {
+                showAlert(act ? 'تم تفعيل الموظف' : 'تم إيقاف الموظف', 'success');
+                loadEmployees();
+              })
+              .catch(function (err) {
+                showAlert(err.message, 'error');
+              });
+          });
+        }
+      }
+
+      function startEditEmployee(id) {
+        var emp = null;
+        for (var i = 0; i < employeesCache.length; i++) {
+          if (employeesCache[i].id === id) {
+            emp = employeesCache[i];
+            break;
+          }
+        }
+        if (!emp) return;
+
+        stopCaptureCamera();
+        document.getElementById('empFormTitle').textContent = 'تعديل بيانات الموظف #' + emp.code;
+        document.getElementById('empId').value = emp.id;
+        document.getElementById('empName').value = emp.name;
+        document.getElementById('empPhone').value = emp.phone || '';
+        document.getElementById('empDailyWage').value = emp.dailyWage || 0;
+
+        currentDescriptor = null;
+        currentThumbDataUrl = '';
+
+        if (emp.thumb) {
+          empThumbPreview.src = emp.thumb;
+          empThumbPreview.classList.remove('hidden');
+          empThumbPlaceholder.classList.add('hidden');
+        } else {
+          empThumbPreview.classList.add('hidden');
+          empThumbPlaceholder.classList.remove('hidden');
+        }
+
+        if (emp.hasFace) {
+          descriptorStatus.textContent = 'بصمة الوجه: مسجلة بالفعل (يمكنك تحديثها بالتقاط صورة جديدة)';
+          descriptorStatus.className = 'descriptor-status descriptor-ok';
+        } else {
+          descriptorStatus.textContent = 'بصمة الوجه: غير مسجلة بعد';
+          descriptorStatus.className = 'descriptor-status';
+        }
+      }
+
+      function populateEmployeeFilterSelect(list) {
+        var sel = document.getElementById('attEmployeeFilter');
+        var prev = sel.value;
+        var html = '<option value="">كل الموظفين</option>';
+        for (var i = 0; i < list.length; i++) {
+          html += '<option value="' + escapeHtml(list[i].id) + '">' + escapeHtml(list[i].code + ' - ' + list[i].name) + '</option>';
+        }
+        sel.innerHTML = html;
+        if (prev) sel.value = prev;
+      }
+
+      document.getElementById('btnReloadEmployees').addEventListener('click', loadEmployees);
+
+      // ======================================================================
+      // قسم سجل الحضور
+      // ======================================================================
+      var todayKey = getCairoDateKey();
+      document.getElementById('attFrom').value = todayKey;
+      document.getElementById('attTo').value = todayKey;
+
+      document.getElementById('attFilterForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        loadAttendanceList();
+      });
+
+      function loadAttendanceList() {
+        var from = document.getElementById('attFrom').value;
+        var to = document.getElementById('attTo').value;
+        var employeeId = document.getElementById('attEmployeeFilter').value;
+        var tbody = document.getElementById('attendanceTableBody');
+
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">جاري تحميل السجل...</td></tr>';
+
+        apiCall('attendance.list', {
+          from: from || undefined,
+          to: to || undefined,
+          employeeId: employeeId || undefined,
+          limit: 500
+        })
+          .then(function (data) {
+            var records = (data && data.records) || [];
+            if (records.length === 0) {
+              tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">لا توجد حركات في هذه الفترة</td></tr>';
+              return;
+            }
+
+            var html = '';
+            for (var i = 0; i < records.length; i++) {
+              var r = records[i];
+              var isIn = String(r.type).toLowerCase() === 'in';
+              var badge = isIn
+                ? '<span class="badge badge-in">حضور</span>'
+                : '<span class="badge badge-out">انصراف</span>';
+              var hrsText = (r.hours !== null && r.hours !== undefined && r.hours !== '') ? r.hours : '-';
+              var confText = (r.confidence !== null && r.confidence !== undefined && !isNaN(r.confidence)) ? r.confidence + '%' : '-';
+
+              html +=
+                '<tr>' +
+                  '<td>' + escapeHtml(r.dateKey) + '</td>' +
+                  '<td><strong>' + escapeHtml(r.timeText) + '</strong></td>' +
+                  '<td>' + escapeHtml(r.code) + '</td>' +
+                  '<td>' + escapeHtml(r.employeeName) + '</td>' +
+                  '<td>' + badge + '</td>' +
+                  '<td>' + escapeHtml(hrsText) + '</td>' +
+                  '<td>' + escapeHtml(confText) + '</td>' +
+                  '<td>' + escapeHtml(r.note || '-') + '</td>' +
+                '</tr>';
+            }
+            tbody.innerHTML = html;
+          })
+          .catch(function (err) {
+            tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">' + escapeHtml(err.message) + '</td></tr>';
+          });
+      }
+
+      // ======================================================================
+      // قسم الحسابات والملخص
+      // ======================================================================
+      document.getElementById('sumFrom').value = todayKey;
+      document.getElementById('sumTo').value = todayKey;
+
+      document.getElementById('summaryFilterForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        loadSummaryList();
+      });
+
+      function loadSummaryList() {
+        var from = document.getElementById('sumFrom').value || todayKey;
+        var to = document.getElementById('sumTo').value || todayKey;
+        var tbody = document.getElementById('summaryTableBody');
+        var cardsEl = document.getElementById('summaryTotalsCards');
+
+        tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">جاري حساب الساعات والمستحقات...</td></tr>';
+
+        apiCall('summary', { from: from, to: to })
+          .then(function (data) {
+            var list = (data && data.employees) || [];
+            var totals = (data && data.totals) || {};
+            var curr = (data && data.currency) || getCurrency();
+
+            cardsEl.innerHTML =
+              '<div class="stat-box"><span class="stat-label">إجمالي الساعات</span><strong class="stat-value">' + (totals.totalHours || 0) + ' س</strong></div>' +
+              '<div class="stat-box"><span class="stat-label">الأيام الكاملة</span><strong class="stat-value">' + (totals.totalFullDays || 0) + ' يوم</strong></div>' +
+              '<div class="stat-box"><span class="stat-label">ساعات متبقية</span><strong class="stat-value">' + (totals.totalRemainingHours || 0) + ' س</strong></div>' +
+              '<div class="stat-box"><span class="stat-label">إجمالي المستحق</span><strong class="stat-value">' + (totals.totalEarnedWage || 0) + ' ' + escapeHtml(curr) + '</strong></div>';
+
+            if (list.length === 0) {
+              tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">لا توجد بيانات في الفترة المحددة</td></tr>';
+              return;
+            }
+
+            var html = '';
+            for (var i = 0; i < list.length; i++) {
+              var s = list[i];
+              html +=
+                '<tr>' +
+                  '<td><strong>' + escapeHtml(s.code) + '</strong></td>' +
+                  '<td>' + escapeHtml(s.name) + '</td>' +
+                  '<td>' + s.dailyWage + ' ' + escapeHtml(curr) + '</td>' +
+                  '<td><strong>' + s.totalHours + '</strong></td>' +
+                  '<td>' + s.shiftsCount + '</td>' +
+                  '<td><span class="badge badge-ok">' + s.fullDays + ' يوم</span></td>' +
+                  '<td>' + s.remainingHours + ' س</td>' +
+                  '<td>' + (s.openHours > 0 ? '<span class="badge badge-in">' + s.openHours + ' س</span>' : '-') + '</td>' +
+                  '<td><strong>' + s.earnedWage + ' ' + escapeHtml(curr) + '</strong></td>' +
+                '</tr>';
+            }
+            tbody.innerHTML = html;
+          })
+          .catch(function (err) {
+            tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">' + escapeHtml(err.message) + '</td></tr>';
+          });
+      }
+
+      // ======================================================================
+      // قسم الإعدادات وكلمة المرور
+      // ======================================================================
+      document.getElementById('settingsForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        hideAlert();
+
+        var factoryName = document.getElementById('setFactoryName').value.trim();
+        var workHoursPerDay = Number(document.getElementById('setWorkHours').value);
+        var currency = document.getElementById('setCurrency').value.trim();
+
+        var btn = document.getElementById('btnSaveSettings');
+        btn.disabled = true;
+        btn.textContent = 'جاري الحفظ...';
+
+        apiCall('settings.save', {
+          factoryName: factoryName,
+          workHoursPerDay: workHoursPerDay,
+          currency: currency
+        })
+          .then(function (data) {
+            var newSettings = (data && data.settings) || {
+              factoryName: factoryName,
+              workHoursPerDay: workHoursPerDay,
+              currency: currency
+            };
+            sessionData.settings = newSettings;
+            localStorage.setItem(SESSION_KEY, JSON.stringify(sessionData));
+            applySettingsToUI(newSettings);
+            showAlert('تم حفظ الإعدادات بنجاح', 'success');
+          })
+          .catch(function (err) {
+            showAlert(err.message || 'تعذر حفظ الإعدادات', 'error');
+          })
+          .finally(function () {
+            btn.disabled = false;
+            btn.textContent = 'حفظ الإعدادات';
+          });
+      });
+
+      document.getElementById('passwordForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        hideAlert();
+
+        var oldPassword = document.getElementById('oldPassword').value;
+        var newPassword = document.getElementById('newPassword').value;
+        var confirmPassword = document.getElementById('confirmPassword').value;
+
+        if (newPassword !== confirmPassword) {
+          showAlert('كلمة المرور الجديدة وتأكيدها غير متطابقين', 'error');
+          return;
+        }
+
+        var btn = document.getElementById('btnChangePassword');
+        btn.disabled = true;
+        btn.textContent = 'جاري التغيير...';
+
+        apiCall('password.change', {
+          oldPassword: oldPassword,
+          newPassword: newPassword
+        })
+          .then(function () {
+            document.getElementById('passwordForm').reset();
+            showAlert('تم تغيير كلمة المرور بنجاح', 'success');
+          })
+          .catch(function (err) {
+            showAlert(err.message || 'تعذر تغيير كلمة المرور', 'error');
+          })
+          .finally(function () {
+            btn.disabled = false;
+            btn.textContent = 'تغيير كلمة المرور';
+          });
+      });
+
+      // بدء التشغيل
+      initAuth();
+      loadEmployees();
+      loadFaceModelsIfNeeded().catch(function () {
+        faceModelStatus.textContent = 'تعذر تحميل النماذج تلقائياً، سيتم المحاولة عند الحاجة';
+      });
+    })();
+  </script>
+</body>
+</html>
