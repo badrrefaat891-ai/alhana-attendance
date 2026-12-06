@@ -561,7 +561,6 @@
         var key = btn.getAttribute('data-key');
         hidePinPadAlert();
 
-        // زر مسح يمسح الحقل الحالي فقط
         if (key === 'clear') {
           if (activeField === 'code') {
             codeBuffer = '';
@@ -587,7 +586,6 @@
             if (codeBuffer.length < 3) {
               codeBuffer += key;
             }
-            // بعد 3 أرقام للكود تتحول الكتابة تلقائياً للرقم السري
             if (codeBuffer.length >= 3) {
               activeField = 'pin';
             }
@@ -670,7 +668,7 @@
       });
 
       // ======================================================================
-      // التعرف على الوجه والكاميرا (بدون أي تغيير في منطق التعرف)
+      // التعرف على الوجه والكاميرا
       // ======================================================================
       function euclideanDistance(a, b) {
         if (!a || !b || a.length !== b.length) return Infinity;
@@ -770,7 +768,7 @@
             kioskStatusText.textContent = 'جاري تشغيل الكاميرا الأمامية...';
 
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-              throw new Error('المتصفح لا يدعم تشغيل الكاميرا (يمكنك استخدام الكود والرقم السري)');
+              throw new Error('الكاميرا مش متاحة على الجهاز ده — استخدم كود الموظف والرقم السري تحت');
             }
 
             return navigator.mediaDevices.getUserMedia({
@@ -794,11 +792,11 @@
             scanStateBadge.textContent = 'الحالة: جاهز للمسح';
             startScanLoop();
           })
-          .catch(function (err) {
+          .catch(function () {
             statusDot.className = 'dot-live dot-err';
-            kioskStatusText.textContent = 'الكاميرا غير متاحة — يمكنك التسجيل بالكود والرقم السري';
+            kioskStatusText.textContent = 'الكاميرا مش متاحة على الجهاز ده — استخدم كود الموظف والرقم السري تحت';
             scanStateBadge.textContent = 'الحالة: وضع الكود والرقم السري متاح';
-            showKioskAlert(err.message || 'تأكد من السماح للكاميرا بالعمل أو استخدم "كود ورقم سري"');
+            showKioskAlert('الكاميرا مش متاحة على الجهاز ده — استخدم كود الموظف والرقم السري تحت');
           });
       }
 
