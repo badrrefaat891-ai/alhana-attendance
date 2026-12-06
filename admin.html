@@ -32,6 +32,7 @@
       <button type="button" class="tab-btn active" data-tab="employees">الموظفون</button>
       <button type="button" class="tab-btn" data-tab="attendance">سجل الحضور</button>
       <button type="button" class="tab-btn" data-tab="summary">الحسابات</button>
+      <button type="button" class="tab-btn" data-tab="devices">الأجهزة</button>
       <button type="button" class="tab-btn" data-tab="settings">الإعدادات</button>
     </nav>
 
@@ -59,9 +60,21 @@
               </div>
             </div>
 
-            <div class="field">
-              <label for="empDailyWage">اليومية (بالعملة المحددة)</label>
-              <input type="number" id="empDailyWage" min="0" step="0.5" value="0" required />
+            <div class="field-row-2">
+              <div class="field">
+                <label for="empDailyWage">اليومية (بالعملة المحددة)</label>
+                <input type="number" id="empDailyWage" min="0" step="0.5" value="0" required />
+              </div>
+              <div class="field">
+                <label for="empPin">رقم سري (4 أرقام)</label>
+                <input
+                  type="password"
+                  id="empPin"
+                  inputmode="numeric"
+                  pattern="\d{4,}"
+                  placeholder="اتركه فارغاً لو لن يتغير"
+                />
+              </div>
             </div>
 
             <!-- التقاط صورة الوجه من الكاميرا أو من ملف -->
@@ -131,6 +144,41 @@
       <div class="card">
         <div class="card-header-row">
           <h2>سجل الحضور والانصراف</h2>
+          <button type="button" id="btnToggleManualForm" class="btn btn-secondary btn-sm">إضافة حركة يدوية</button>
+        </div>
+
+        <!-- فورم إضافة حركة يدوية (attendance.addManual) -->
+        <div id="manualAttendanceBox" class="manual-box hidden">
+          <div class="card-header-row">
+            <h3>إضافة حركة حضور / انصراف يدوية</h3>
+            <button type="button" id="btnCloseManualForm" class="btn btn-ghost btn-xs">إغلاق</button>
+          </div>
+          <form id="manualAttendanceForm" class="manual-grid">
+            <div class="field">
+              <label for="manEmployeeId">الموظف *</label>
+              <select id="manEmployeeId" required>
+                <option value="">اختر الموظف</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="manType">النوع *</label>
+              <select id="manType" required>
+                <option value="in">حضور (in)</option>
+                <option value="out">انصراف (out)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="manDateTime">التاريخ والوقت *</label>
+              <input type="datetime-local" id="manDateTime" required />
+            </div>
+            <div class="field">
+              <label for="manNote">ملاحظة</label>
+              <input type="text" id="manNote" placeholder="سبب التصحيح اليدوي" />
+            </div>
+            <div class="field filter-actions">
+              <button type="submit" id="btnSaveManualAtt" class="btn btn-primary btn-sm">حفظ الحركة</button>
+            </div>
+          </form>
         </div>
 
         <form id="attFilterForm" class="filters-bar">
@@ -165,10 +213,11 @@
                 <th>الساعات</th>
                 <th>الدقة</th>
                 <th>ملاحظات</th>
+                <th>حذف</th>
               </tr>
             </thead>
             <tbody id="attendanceTableBody">
-              <tr><td colspan="8" class="empty-cell">اختر الفترة واضغط عرض السجل</td></tr>
+              <tr><td colspan="9" class="empty-cell">اختر الفترة واضغط عرض السجل</td></tr>
             </tbody>
           </table>
         </div>
@@ -221,7 +270,67 @@
       </div>
     </section>
 
-    <!-- 4) تبويب الإعدادات -->
+    <!-- 4) تبويب الأجهزة -->
+    <section id="tab-devices" class="tab-panel">
+      <div class="admin-grid-2">
+        <div class="card">
+          <h2>إنشاء جهاز حضور جديد</h2>
+          <form id="createDeviceForm" class="stack-form">
+            <div class="field">
+              <label for="deviceNameInput">اسم الجهاز *</label>
+              <input type="text" id="deviceNameInput" placeholder="مثال: جهاز بوابة المصنع" required />
+            </div>
+            <button type="submit" id="btnCreateDevice" class="btn btn-primary btn-block">
+              إنشاء الجهاز
+            </button>
+          </form>
+
+          <!-- عرض بيانات الجهاز وكلمة السر مرة واحدة فقط -->
+          <div id="newDeviceSecretCard" class="secret-device-box hidden">
+            <div class="alert alert-warn">
+              تنبيه مهم: كلمة السر دي بتظهر مرة واحدة بس ومش هتظهر تاني بعد ما تقفل أو تنشئ جهاز جديد؛ احفظها فوراً.
+            </div>
+            <div class="secret-row">
+              <span>اسم الجهاز:</span>
+              <strong id="secDevName">-</strong>
+            </div>
+            <div class="secret-row">
+              <span>كود الجهاز:</span>
+              <strong id="secDevCode" dir="ltr">-</strong>
+            </div>
+            <div class="secret-row">
+              <span>كلمة السر:</span>
+              <strong id="secDevPass" class="secret-pass" dir="ltr">-</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header-row">
+            <h2>قائمة الأجهزة المسجلة</h2>
+            <button type="button" id="btnReloadDevices" class="btn btn-ghost btn-sm">تحديث</button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>اسم الجهاز</th>
+                  <th>الحالة</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="devicesTableBody">
+                <tr><td colspan="4" class="empty-cell">جاري تحميل الأجهزة...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5) تبويب الإعدادات -->
     <section id="tab-settings" class="tab-panel">
       <div class="admin-grid-2">
         <div class="card">
@@ -330,6 +439,25 @@
         return y + '-' + m + '-' + d;
       }
 
+      function getDefaultDateTimeLocal() {
+        var now = new Date();
+        var parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Africa/Cairo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        }).formatToParts(now);
+
+        var map = {};
+        for (var i = 0; i < parts.length; i++) {
+          map[parts[i].type] = parts[i].value;
+        }
+        return map.year + '-' + map.month + '-' + map.day + 'T' + map.hour + ':' + map.minute;
+      }
+
       function apiCall(action, payload) {
         var url = getApiUrl();
         if (!url || url === 'PUT_SCRIPT_URL_HERE') {
@@ -375,7 +503,6 @@
           });
       }
 
-      // التحقق من الجلسة عند الفتح
       function initAuth() {
         try {
           var raw = localStorage.getItem(SESSION_KEY);
@@ -438,11 +565,12 @@
             loadAttendanceList();
           } else if (targetTab === 'summary') {
             loadSummaryList();
+          } else if (targetTab === 'devices') {
+            loadDevicesList();
           }
         });
       }
 
-      // تسجيل الخروج
       document.getElementById('logoutBtn').addEventListener('click', function () {
         apiCall('logout', {}).finally(function () {
           localStorage.removeItem(SESSION_KEY);
@@ -451,7 +579,7 @@
       });
 
       // ======================================================================
-      // قسم الموظفين والتقاط الوجه
+      // قسم الموظفين والتقاط الوجه والرقم السري
       // ======================================================================
       var faceModelStatus = document.getElementById('faceModelStatus');
       var descriptorStatus = document.getElementById('descriptorStatus');
@@ -491,7 +619,6 @@
                 throw new Error('يظهر أكثر من وجه في الصورة، برجاء وجود شخص واحد فقط');
               }
 
-              // عمل صورة مصغرة (thumb) كـ data URL
               var c = document.createElement('canvas');
               c.width = 160;
               c.height = 120;
@@ -606,6 +733,7 @@
         document.getElementById('empName').value = '';
         document.getElementById('empPhone').value = '';
         document.getElementById('empDailyWage').value = '0';
+        document.getElementById('empPin').value = '';
         document.getElementById('empFormTitle').textContent = 'إضافة موظف جديد';
         currentDescriptor = null;
         currentThumbDataUrl = '';
@@ -626,9 +754,15 @@
         var name = document.getElementById('empName').value.trim();
         var phone = document.getElementById('empPhone').value.trim();
         var dailyWage = Number(document.getElementById('empDailyWage').value) || 0;
+        var pin = document.getElementById('empPin').value.trim();
 
         if (!name) {
           showAlert('برجاء إدخال اسم الموظف', 'error');
+          return;
+        }
+
+        if (pin !== '' && !/^\d{4,}$/.test(pin)) {
+          showAlert('الرقم السري لازم يكون 4 أرقام على الأقل', 'error');
           return;
         }
 
@@ -639,6 +773,9 @@
           dailyWage: dailyWage
         };
 
+        if (pin !== '') {
+          payload.pin = pin;
+        }
         if (currentDescriptor) {
           payload.descriptor = currentDescriptor;
         }
@@ -723,7 +860,6 @@
         }
         tbody.innerHTML = html;
 
-        // ربط أزرار التعديل والتفعيل/الإيقاف
         var editBtns = tbody.querySelectorAll('[data-edit-id]');
         for (var e = 0; e < editBtns.length; e++) {
           editBtns[e].addEventListener('click', function () {
@@ -765,6 +901,7 @@
         document.getElementById('empName').value = emp.name;
         document.getElementById('empPhone').value = emp.phone || '';
         document.getElementById('empDailyWage').value = emp.dailyWage || 0;
+        document.getElementById('empPin').value = '';
 
         currentDescriptor = null;
         currentThumbDataUrl = '';
@@ -789,23 +926,87 @@
 
       function populateEmployeeFilterSelect(list) {
         var sel = document.getElementById('attEmployeeFilter');
+        var manSel = document.getElementById('manEmployeeId');
         var prev = sel.value;
+        var prevMan = manSel.value;
+
         var html = '<option value="">كل الموظفين</option>';
+        var manHtml = '<option value="">اختر الموظف</option>';
+
         for (var i = 0; i < list.length; i++) {
-          html += '<option value="' + escapeHtml(list[i].id) + '">' + escapeHtml(list[i].code + ' - ' + list[i].name) + '</option>';
+          var label = escapeHtml(list[i].code + ' - ' + list[i].name);
+          var idEsc = escapeHtml(list[i].id);
+          html += '<option value="' + idEsc + '">' + label + '</option>';
+          manHtml += '<option value="' + idEsc + '">' + label + '</option>';
         }
+
         sel.innerHTML = html;
+        manSel.innerHTML = manHtml;
         if (prev) sel.value = prev;
+        if (prevMan) manSel.value = prevMan;
       }
 
       document.getElementById('btnReloadEmployees').addEventListener('click', loadEmployees);
 
       // ======================================================================
-      // قسم سجل الحضور
+      // قسم سجل الحضور + إضافة حركة يدوية + حذف الحركة
       // ======================================================================
       var todayKey = getCairoDateKey();
       document.getElementById('attFrom').value = todayKey;
       document.getElementById('attTo').value = todayKey;
+      document.getElementById('manDateTime').value = getDefaultDateTimeLocal();
+
+      var manualAttendanceBox = document.getElementById('manualAttendanceBox');
+      document.getElementById('btnToggleManualForm').addEventListener('click', function () {
+        if (!document.getElementById('manDateTime').value) {
+          document.getElementById('manDateTime').value = getDefaultDateTimeLocal();
+        }
+        manualAttendanceBox.classList.toggle('hidden');
+      });
+
+      document.getElementById('btnCloseManualForm').addEventListener('click', function () {
+        manualAttendanceBox.classList.add('hidden');
+      });
+
+      document.getElementById('manualAttendanceForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        hideAlert();
+
+        var employeeId = document.getElementById('manEmployeeId').value;
+        var type = document.getElementById('manType').value;
+        var dtVal = document.getElementById('manDateTime').value;
+        var note = document.getElementById('manNote').value.trim();
+
+        if (!employeeId || !dtVal) {
+          showAlert('برجاء اختيار الموظف وتحديد التاريخ والوقت', 'error');
+          return;
+        }
+
+        var isoStr = new Date(dtVal).toISOString();
+        var btn = document.getElementById('btnSaveManualAtt');
+        btn.disabled = true;
+        btn.textContent = 'جاري الحفظ...';
+
+        apiCall('attendance.addManual', {
+          employeeId: employeeId,
+          type: type,
+          serverTime: isoStr,
+          note: note
+        })
+          .then(function () {
+            showAlert('تمت إضافة الحركة اليدوية بنجاح', 'success');
+            document.getElementById('manNote').value = '';
+            manualAttendanceBox.classList.add('hidden');
+            loadAttendanceList();
+          })
+          .catch(function (err) {
+            showAlert(err.message || 'تعذر إضافة الحركة اليدوية', 'error');
+          })
+          .finally(function () {
+            btn.disabled = false;
+            btn.textContent = 'حفظ الحركة';
+          });
+      });
 
       document.getElementById('attFilterForm').addEventListener('submit', function (e) {
         e.preventDefault();
@@ -818,7 +1019,7 @@
         var employeeId = document.getElementById('attEmployeeFilter').value;
         var tbody = document.getElementById('attendanceTableBody');
 
-        tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">جاري تحميل السجل...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">جاري تحميل السجل...</td></tr>';
 
         apiCall('attendance.list', {
           from: from || undefined,
@@ -829,7 +1030,7 @@
           .then(function (data) {
             var records = (data && data.records) || [];
             if (records.length === 0) {
-              tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">لا توجد حركات في هذه الفترة</td></tr>';
+              tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">لا توجد حركات في هذه الفترة</td></tr>';
               return;
             }
 
@@ -853,12 +1054,29 @@
                   '<td>' + escapeHtml(hrsText) + '</td>' +
                   '<td>' + escapeHtml(confText) + '</td>' +
                   '<td>' + escapeHtml(r.note || '-') + '</td>' +
+                  '<td><button type="button" class="btn btn-danger btn-xs" data-del-att="' + escapeHtml(r.id) + '">حذف</button></td>' +
                 '</tr>';
             }
             tbody.innerHTML = html;
+
+            var delBtns = tbody.querySelectorAll('[data-del-att]');
+            for (var d = 0; d < delBtns.length; d++) {
+              delBtns[d].addEventListener('click', function () {
+                var attId = this.getAttribute('data-del-att');
+                if (!confirm('متأكد من حذف حركة الحضور دي؟')) return;
+                apiCall('attendance.remove', { id: attId })
+                  .then(function () {
+                    showAlert('تم حذف الحركة بنجاح', 'success');
+                    loadAttendanceList();
+                  })
+                  .catch(function (err) {
+                    showAlert(err.message || 'تعذر حذف الحركة', 'error');
+                  });
+              });
+            }
           })
           .catch(function (err) {
-            tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">' + escapeHtml(err.message) + '</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">' + escapeHtml(err.message) + '</td></tr>';
           });
       }
 
@@ -918,6 +1136,99 @@
           })
           .catch(function (err) {
             tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">' + escapeHtml(err.message) + '</td></tr>';
+          });
+      }
+
+      // ======================================================================
+      // قسم الأجهزة (admin.devices.create, admin.devices.list, admin.devices.setActive)
+      // ======================================================================
+      document.getElementById('createDeviceForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        hideAlert();
+
+        var nameInput = document.getElementById('deviceNameInput');
+        var name = nameInput.value.trim();
+        if (!name) {
+          showAlert('برجاء إدخال اسم الجهاز', 'error');
+          return;
+        }
+
+        var btn = document.getElementById('btnCreateDevice');
+        btn.disabled = true;
+        btn.textContent = 'جاري الإنشاء...';
+
+        apiCall('admin.devices.create', { name: name })
+          .then(function (data) {
+            var dev = (data && data.device) || {};
+            document.getElementById('secDevName').textContent = dev.name || name;
+            document.getElementById('secDevCode').textContent = dev.code || '-';
+            document.getElementById('secDevPass').textContent = dev.password || '-';
+            document.getElementById('newDeviceSecretCard').classList.remove('hidden');
+
+            nameInput.value = '';
+            showAlert('تم إنشاء الجهاز بنجاح، احفظ كلمة السر الآن لأنها لن تظهر مرة أخرى', 'success');
+            loadDevicesList();
+          })
+          .catch(function (err) {
+            showAlert(err.message || 'تعذر إنشاء الجهاز', 'error');
+          })
+          .finally(function () {
+            btn.disabled = false;
+            btn.textContent = 'إنشاء الجهاز';
+          });
+      });
+
+      document.getElementById('btnReloadDevices').addEventListener('click', loadDevicesList);
+
+      function loadDevicesList() {
+        var tbody = document.getElementById('devicesTableBody');
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">جاري تحميل الأجهزة...</td></tr>';
+
+        apiCall('admin.devices.list', {})
+          .then(function (data) {
+            var list = (data && data.devices) || [];
+            if (list.length === 0) {
+              tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">لا توجد أجهزة مسجلة بعد</td></tr>';
+              return;
+            }
+
+            var html = '';
+            for (var i = 0; i < list.length; i++) {
+              var d = list[i];
+              var stBadge = d.active
+                ? '<span class="badge badge-in">نشط</span>'
+                : '<span class="badge badge-out">موقوف</span>';
+              var btnLabel = d.active ? 'إيقاف' : 'تفعيل';
+              var nextAct = d.active ? 'false' : 'true';
+
+              html +=
+                '<tr>' +
+                  '<td><strong dir="ltr">' + escapeHtml(d.code) + '</strong></td>' +
+                  '<td>' + escapeHtml(d.name) + '</td>' +
+                  '<td>' + stBadge + '</td>' +
+                  '<td><button type="button" class="btn btn-outline btn-xs" data-dev-id="' + escapeHtml(d.id) + '" data-dev-act="' + nextAct + '">' + btnLabel + '</button></td>' +
+                '</tr>';
+            }
+            tbody.innerHTML = html;
+
+            var actBtns = tbody.querySelectorAll('[data-dev-id]');
+            for (var b = 0; b < actBtns.length; b++) {
+              actBtns[b].addEventListener('click', function () {
+                var did = this.getAttribute('data-dev-id');
+                var act = this.getAttribute('data-dev-act') === 'true';
+                apiCall('admin.devices.setActive', { id: did, active: act })
+                  .then(function () {
+                    showAlert(act ? 'تم تفعيل الجهاز' : 'تم إيقاف الجهاز', 'success');
+                    loadDevicesList();
+                  })
+                  .catch(function (err) {
+                    showAlert(err.message || 'تعذر تحديث حالة الجهاز', 'error');
+                  });
+              });
+            }
+          })
+          .catch(function (err) {
+            tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">' + escapeHtml(err.message) + '</td></tr>';
           });
       }
 
@@ -995,7 +1306,6 @@
           });
       });
 
-      // بدء التشغيل
       initAuth();
       loadEmployees();
       loadFaceModelsIfNeeded().catch(function () {
