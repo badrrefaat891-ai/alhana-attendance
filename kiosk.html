@@ -396,7 +396,6 @@
         }
       }
 
-      // التحقق من جلسة الجهاز عند الفتح (بدون الاعتماد على جلسة الأدمن)
       function checkKioskAuth() {
         var saved = getSavedKioskSession();
         if (!saved || !saved.token) {
@@ -562,31 +561,43 @@
         var key = btn.getAttribute('data-key');
         hidePinPadAlert();
 
+        // زر مسح يمسح الحقل الحالي فقط
         if (key === 'clear') {
-          if (activeField === 'code') codeBuffer = '';
-          else pinBuffer = '';
+          if (activeField === 'code') {
+            codeBuffer = '';
+          } else {
+            pinBuffer = '';
+          }
           updatePinPadDisplay();
           return;
         }
 
         if (key === 'back') {
-          if (activeField === 'code') codeBuffer = codeBuffer.slice(0, -1);
-          else pinBuffer = pinBuffer.slice(0, -1);
+          if (activeField === 'code') {
+            codeBuffer = codeBuffer.slice(0, -1);
+          } else {
+            pinBuffer = pinBuffer.slice(0, -1);
+          }
           updatePinPadDisplay();
           return;
         }
 
         if (/^\d$/.test(key)) {
           if (activeField === 'code') {
-            if (codeBuffer.length < 6) {
+            if (codeBuffer.length < 3) {
               codeBuffer += key;
             }
+            // بعد 3 أرقام للكود تتحول الكتابة تلقائياً للرقم السري
+            if (codeBuffer.length >= 3) {
+              activeField = 'pin';
+            }
+            updatePinPadDisplay();
           } else {
             if (pinBuffer.length < 8) {
               pinBuffer += key;
             }
+            updatePinPadDisplay();
           }
-          updatePinPadDisplay();
         }
       });
 
